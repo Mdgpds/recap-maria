@@ -176,6 +176,7 @@
         travailles: Kit.joursTravailles(contrat, planningDe(entree), m.annee, m.mois, journees),
         etat: entree ? Kit.etatDuMois(m.annee, m.mois, entree.recap, auj) : null,
         restants: Kit.joursTravaillesRestants(contrat, planningDe(entree), m.annee, m.mois, auj, journees),
+        absencesAVenir: absencesAVenir(contrat, planningDe(entree), m, auj, journees),
         retards: moisEnRetard(chaine, m, auj),
         /* §25.1 — LA FAMILIARISATION DU JOUR. Le moteur ne connaît pas la
            date du jour (module pur) : c'est ici, et ici seulement, qu'on
@@ -192,10 +193,22 @@
     }).catch(function (e) {
       return {
         contrat: contrat, entree: null, journees: {}, travailles: [],
-        etat: null, restants: 0, retards: [], famDuJour: null, orphelines: [],
+        etat: null, restants: 0, absencesAVenir: 0, retards: [], famDuJour: null, orphelines: [],
         erreur: e
       };
     });
+  }
+
+  /* LOT 34 §1.9 — les journées de garde à venir du mois, notées en absence de
+     l'enfant. Les congés de Maria n'en sont pas : ils gardent le comportement
+     du lot 33. */
+  function absencesAVenir(contrat, planning, m, auj, journees) {
+    if (!auj) return 0;
+    return Kit.joursPlanning(contrat, planning, m.annee, m.mois).filter(function (d) {
+      var ligne = (journees || {})[d];
+      return d > auj && !!ligne && ligne.type === 'absence_enfant' &&
+        !global.Feries.estJourFerie(d);
+    }).length;
   }
 
   /* Ce que la période de familiarisation attend AUJOURD'HUI, ou `null` :
@@ -501,7 +514,14 @@
     if (global.UiRecap && !f.erreur) {
       var l = global.UiRecap.ligneCarte({
         m: m, aujourdhui: global.App.aujourdhui(), entree: f.entree,
-        restants: f.restants, precedent: f.precedent, envois: f.envois
+        /* LOT 34 §1.9 — une absence d'enfant notée d'avance compte encore ICI
+           comme une journée qui reste. Sans elle, noter l'absence de la
+           dernière journée ferait passer la carte à « Confirmer », et Maria
+           perdrait le chemin de l'image au moment où elle doit la refaire.
+           `restants` lui-même ne change pas : l'image et l'avertissement de
+           clôture gardent leur décompte. */
+        restants: f.restants + f.absencesAVenir,
+        precedent: f.precedent, envois: f.envois
       });
       if (l) carte.appendChild(global.UiRecap.etageRecap(c, l));
     }

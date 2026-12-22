@@ -1930,6 +1930,31 @@
     return td;
   }
 
+  /* Un jour de garde de CE contrat : au planning en vigueur, dans les bornes
+     du contrat, et pas un férié. */
+  function estJourDeGarde(d) {
+    var c = vue.contrat;
+    return planningDuMois().indexOf(Engine.jourSemaine(d)) !== -1 &&
+      !(c.date_debut && d < c.date_debut) && !(c.date_fin && d > c.date_fin) &&
+      !Feries.estJourFerie(d);
+  }
+
+  /* LOT 34 §1.3 — LES JOURS À VENIR QUI S'OUVRENT DEPUIS LE CALENDRIER, pour
+     y noter l'absence de l'enfant et rien d'autre (décision d'Adrien du
+     22 décembre 2026, qui remplace le gel du lot 7, V8-05).
+
+     Le mois EN COURS seulement, quelle que soit la date du jour : le seuil du
+     25 ne vaut que pour « Préparer le récap ». Un mois clôturé reste muet sur
+     ces jours-là, même s'il est rouvrable (Adrien, le même jour) : Maria le
+     rouvre d'abord par son bandeau. Une période de familiarisation reste
+     dehors : on y déclare des heures FAITES. */
+  function jourAVenirOuvrable(d) {
+    var auj = vue.aujourdhui;
+    return !!auj && d > auj && d.slice(0, 7) === auj.slice(0, 7) &&
+      !!vue.entree && !vue.lectureSeule &&
+      !enFamiliarisation(d) && estJourDeGarde(d);
+  }
+
   function cellule(d, planning) {
     var c = vue.contrat;
     var jour = Number(d.slice(8, 10));
@@ -1937,10 +1962,11 @@
     var horsBornes = (c.date_debut && d < c.date_debut) || (c.date_fin && d > c.date_fin);
     var type = Kit.typeDuJour(vue.journees, d);
 
-    /* Lot 7 — on ne saisit pas l'avenir (V8-05, piège n° 7). Un jour à venir
-       touchable permettait de noter une absence qui n'a pas encore eu lieu, ce
-       qui rendait le décompte des jours restants faux et la projection
-       incohérente. Les congés se posent depuis « Mes congés », pas ici. */
+    /* LOT 34 — un jour à venir ne s'ouvre que pour l'ABSENCE DE L'ENFANT, aux
+       conditions de `jourAVenirOuvrable`. Le lot 7 les gelait tous (V8-05)
+       parce que le décompte des jours restants en sortait faux :
+       `Kit.joursRestantsListe` écarte depuis une journée notée absente. Les
+       congés de Maria, eux, se posent depuis « Mes congés », jamais ici. */
     var aVenir = d > vue.aujourdhui;
 
     var classe, mini = null, touchable = false;
@@ -1994,11 +2020,11 @@
     }
     else { classe = ''; touchable = true; }
 
-    /* Un congé DÉJÀ POSÉ dans le futur reste touchable : Maria doit pouvoir le
-       retirer (correction A13 du lot 6). C'est la journée ORDINAIRE à venir
-       qu'on gèle, pas la journée déjà décidée. */
+    /* Une journée à venir DÉJÀ SAISIE reste touchable : Maria doit pouvoir
+       retirer un congé posé (correction A13 du lot 6). La journée ORDINAIRE à
+       venir, elle, passe par le filtre du lot 34. */
     var dejaSaisi = !!(vue.journees || {})[d];
-    if (aVenir && !dejaSaisi) touchable = false;
+    if (aVenir && !dejaSaisi) touchable = touchable && jourAVenirOuvrable(d);
 
     /* LOT 12 (A3) — une journée annotée porte un repère. C'est une FORME —
        un point —, jamais une couleur seule : le calendrier a déjà quatre
@@ -2041,6 +2067,7 @@
     if (vue.selection) {
       if (touchable && (!vue.lectureSeule || vue.rouvrable) && selectionnable(d, type)) {
         var choisi = !!vue.selection.jours[d];
+        if (aVenir) td.className += ' ouvrable';
         if (choisi) td.className += ' sel';
         td.setAttribute('role', 'checkbox');
         td.setAttribute('aria-checked', choisi ? 'true' : 'false');
@@ -2057,10 +2084,12 @@
     }
 
     if (touchable && (!vue.lectureSeule || vue.rouvrable)) {
+      if (aVenir) td.className += ' ouvrable';
       td.setAttribute('role', 'button');
       td.setAttribute('tabindex', '0');
       td.setAttribute('aria-label', Kit.jourLong(d) +
-        (vue.rouvrable ? ' — mois clôturé, toucher pour rouvrir' : ''));
+        (vue.rouvrable ? ' — mois clôturé, toucher pour rouvrir'
+          : (aVenir && !dejaSaisi ? ', à venir, toucher pour noter une absence' : '')));
       td.addEventListener('click', function () { ouvrirJour(d); });
       td.addEventListener('keydown', function (e) {
         if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); ouvrirJour(d); }
@@ -2172,7 +2201,10 @@
     });
   }
 
-  function ouvrirJour(d) {
+  /* `complete` : la feuille entière sur une journée à venir. Réservé à
+     « Préparer le récap » (`modifierJourAVenir`) ; le calendrier ne le passe
+     jamais. */
+  function ouvrirJour(d, complete) {
     /* LOT 30 (§30.2) — TOUCHER UN JOUR D'UN MOIS CLÔTURÉ OUVRE UNE FEUILLE
        COURTE, au lieu de ne rien faire : « Ce mois est clôturé. Le rouvrir
        pour corriger le mardi 14 avril ? ». Un appui : le mois est rouvert ET
@@ -2222,7 +2254,14 @@
        sur l'absence — elle remet la journée en présence, et l'écran l'annonce
        avant. `TYPES_SANS_ECART` dit ce qu'une journée peut PORTER ; ici on
        décide ce que Maria peut DÉCLARER. */
-    var ecartsPossibles = !!conditions && !congeHoraire &&
+    /* LOT 34 §1.4 — LA LISTE RÉDUITE D'UN JOUR À VENIR. Seulement l'absence de
+       l'enfant, et le retour à la normale si elle est déjà notée : un horaire
+       réel n'existe pas encore, et Adrien a écarté la note (« non, pas
+       nécessaire »). C'est la MÊME feuille, pas une seconde. Une journée à
+       venir qui porte autre chose s'ouvre comme avant, en entier. */
+    var reduite = !complete && d > vue.aujourdhui &&
+      (!(vue.journees || {})[d] || type === 'absence_enfant');
+    var ecartsPossibles = !reduite && !!conditions && !congeHoraire &&
       (type === 'absence_enfant' || TYPES_SANS_ECART.indexOf(type) === -1);
 
     var etat = {
@@ -2255,8 +2294,12 @@
            être courte — et ils disent ce que le geste va coûter AVANT qu'il
            soit fait, pas après. */
         avertirVentilation(corps, d);
-        avertirClos(corps, d);
-        avertirEcrasement(corps, d, servis);
+        /* Ces deux-là parlent des AUTRES enfants : la liste réduite ne peut
+           pas les toucher, elle n'a donc rien à en dire. */
+        if (!reduite) {
+          avertirClos(corps, d);
+          avertirEcrasement(corps, d, servis);
+        }
 
         if (congeHoraire) corps.appendChild(blocCongeHorairePose(d, ligne));
 
@@ -2306,6 +2349,14 @@
 
         function dessinerListe() {
           Kit.vider(liste);
+          if (reduite) {
+            poser('absence_enfant', 'Absence de ' + c.prenom_enfant);
+            if (type === 'absence_enfant') {
+              poser('retour', 'Finalement, rien de particulier ce jour-là');
+            }
+            dessinerDetail();
+            return;
+          }
           if (absenceMaria) {
             /* Un jour où Maria ne travaillait pas : les trois déclarations
                d'horaire et l'absence de l'enfant n'y produiraient rien
@@ -4052,12 +4103,12 @@
     });
   }
 
-  /* LOT 33 §5.3 — DÉCLARER UNE JOURNÉE À VENIR : UNE EXCEPTION, ET UNE SEULE.
+  /* LOT 33 §5.3 — LA FEUILLE COMPLÈTE SUR UNE JOURNÉE À VENIR.
 
-     On ne saisit pas l'avenir (lot 7, V8-05, piège n° 7) : le calendrier de
-     cet écran GARDE son gel des journées à venir, rien n'y change. Ce point
-     d'entrée est le seul qui ouvre la feuille du jour sur une journée future,
-     et il est étroit :
+     Une journée à venir a DEUX portes (lot 34). Le calendrier de cet écran
+     l'ouvre pour noter une absence, liste réduite, tout le mois en cours
+     (`jourAVenirOuvrable`). Ce point d'entrée-ci est le seul qui ouvre la
+     feuille ENTIÈRE, et il reste étroit :
        - il n'est appelé QUE depuis l'écran « Préparer le récap » ;
        - pour une journée RESTANTE du mois EN COURS, à partir du 25 ;
        - une journée du planning, dans les bornes du contrat, hors férié.
@@ -4082,16 +4133,11 @@
         Kit.toast('Ce mois est clôturé : il ne peut plus être modifié.', true);
         return false;
       }
-      var planning = planningDuMois();
-      var c = vue.contrat;
-      var dansLePlanning = planning.indexOf(Engine.jourSemaine(jour)) !== -1 &&
-        !(c.date_debut && jour < c.date_debut) && !(c.date_fin && jour > c.date_fin) &&
-        !Feries.estJourFerie(jour);
-      if (!dansLePlanning) {
+      if (!estJourDeGarde(jour)) {
         Kit.toast('Ce jour n’est pas une journée de garde.', true);
         return false;
       }
-      ouvrirJour(jour);
+      ouvrirJour(jour, true);
       return true;
     }).catch(function (e) {
       Kit.toast('Impossible d’ouvrir la journée : ' + Kit.messageErreur(e), true);
@@ -4101,7 +4147,8 @@
 
   /* LOT 33 §6.1 — l'écran « Confirmer » corrige une journée PASSÉE : la
      feuille du jour habituelle, SANS exception. Une journée à venir est
-     refusée ici : elle n'a qu'une porte, `modifierJourAVenir`. */
+     refusée ici : elle a ses propres portes, le calendrier et
+     `modifierJourAVenir`. */
   function modifierJour(contrat, jour) {
     var auj = global.App.aujourdhui();
     if (!auj || jour > auj) {

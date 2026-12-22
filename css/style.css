@@ -1413,7 +1413,8 @@ button.coche:active { transform: scale(.985); }
    du 2A, pas un oubli. `warn` reste l'ambre de l'absence. */
 table.cal td.warn { background: var(--was); border-color: var(--wal); color: var(--wa); }
 
-/* Jours a venir : pointilles, non touchables. Une journee a venir qui porte
+/* Jours a venir : pointilles. LOT 34 : ceux qui s'ouvrent portent `ouvrable`
+   et retrouvent le curseur et l'effet d'appui ; les autres restent inertes. Une journee a venir qui porte
    DEJA un etat garde sa couleur : un conge pose, une familiarisation
    planifiee, un ferie, un depart avant l'heure. La liste ci-dessous est celle
    des etats REELS du 2A — c'est elle qui decide quelle exception reste
@@ -1424,6 +1425,8 @@ table.cal td.warn { background: var(--was); border-color: var(--wal); color: var
 table.cal td.futur { border-style: dashed; cursor: default; }
 table.cal td.futur:not(.ab):not(.cg):not(.nt):not(.fe):not(.fa):not(.ec):not(.selb):not(.dans):not(.warn) { background: var(--bg2); border-color: var(--ln); color: var(--ink3); }
 table.cal td.futur:active { transform: none; }
+table.cal td.futur.ouvrable { cursor: pointer; }
+table.cal td.futur.ouvrable:active { transform: scale(.94); }
 table.cal td.no:active { transform: none; }
 
 /* Selection multiple : cadre epais + aria-checked, jamais une teinte de plus. */
