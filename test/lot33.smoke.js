@@ -633,13 +633,18 @@ function classeAuChargement(sourceApp, opts) {
   egal(window.Kit.joursTravaillesRestants(window.App.contratParId('c1'), [1, 2, 3, 4, 5], 2026, 11, '2026-11-25', jx), 2,
     '§5.3 : avec une absence le 27, il reste 2 journées (le décompte n’est pas faussé)');
 
-  /* Le calendrier de l'espace enfant GARDE son gel. */
+  /* EXIGENCE CHANGÉE — LOT 34 §1.3 : le calendrier ouvre cette journée à
+     venir, avec la liste RÉDUITE. Le lot 33 l'y refusait. */
   F.JOURNEES.pop(); window.App.invalider();
   await aller('enfant', { contratId: 'c1', annee: 2026, mois: 11 }); await pause(300);
   var td27 = Array.prototype.filter.call(corps.querySelectorAll('table.cal td'), function (t) {
     return t.querySelector('.num') && txt(t.querySelector('.num')).trim() === '27';
   })[0];
-  assert(td27 && td27.getAttribute('role') !== 'button', '§5.3 : le calendrier refuse toujours la même journée à venir');
+  assert(td27 && td27.getAttribute('role') === 'button', 'lot 34 : le calendrier ouvre la même journée à venir');
+  if (td27) { td27.click(); await pause(200); }
+  egal(Array.prototype.map.call(sh.querySelectorAll('.liste-choix .tx'), function (b) { return txt(b).trim(); }).join(' | '),
+    'Absence de Alouette', 'lot 34 : … avec la seule absence, quand « Préparer le récap » garde la feuille complète');
+  window.Kit.fermerFeuille();
   /* … et le point d'entrée lui-même refuse hors de son périmètre. */
   poserJour('2026-11-24');
   egal(await window.UiEnfant.modifierJourAVenir(window.App.contratParId('c1'), '2026-11-27'), false,

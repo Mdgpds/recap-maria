@@ -164,15 +164,30 @@ casse le modèle et fait payer une journée deux fois.
 
 ---
 
-### L'exception du lot 33 : une journée à venir, depuis « Préparer le récap »
+### Une journée à venir : deux portes (lots 33 et 34)
 
-On ne saisit pas l'avenir (lot 7, V8-05) : le calendrier de l'espace enfant
-gèle la journée ordinaire à venir. **Une seule exception**, étroite :
-`UiEnfant.modifierJourAVenir`, appelée **uniquement** depuis l'écran
-« Préparer le récap », ouvre la feuille du jour habituelle sur une journée
-**restante du mois en cours, à partir du 25**, du planning, hors férié. Ce qui
-s'écrit est une ligne `journee` ordinaire ; revenir à « comme d'habitude »
-supprime la ligne. Le calendrier, lui, ne change pas. Ne pas élargir.
+La règle « on ne saisit pas l'avenir » (lot 7, V8-05) s'ouvre pour l'absence
+d'un enfant (Adrien, 22 décembre 2026). **Ne pas rétablir le gel, ne pas ouvrir
+de troisième porte.**
+
+| Porte | Quand | Ce qu'elle propose |
+|---|---|---|
+| Le calendrier de l'espace enfant (`jourAVenirOuvrable`), et sa sélection multiple | tout le mois en cours, sans seuil | **seulement** « Absence de… », et le retour à la normale si elle est notée |
+| « Préparer le récap » (`UiEnfant.modifierJourAVenir`) | à partir du 25 | la feuille du jour complète |
+
+Les deux n'ouvrent qu'un **jour de garde** : planning en vigueur, bornes du
+contrat, hors férié (`estJourDeGarde`). Restent fermés : le mois suivant, une
+période de familiarisation, un contrat rangé, et un mois en cours **clôturé** —
+le jour ordinaire à venir n'y réagit pas, Maria rouvre d'abord par le bandeau
+(Adrien, même jour). Une journée à venir qui porte déjà autre chose qu'une
+absence s'ouvre en entier, comme avant.
+
+C'est **une seule feuille** (`ouvrirJour`), à la liste réduite ou non. Ce qui
+s'écrit est une ligne `absence_enfant` ordinaire ; revenir en arrière supprime
+la ligne. Aucune relance si un récap est déjà parti : Maria le refait par la
+carte, qui garde « Voir » tant qu'une journée de garde reste, **absences notées
+comprises** (`absencesAVenir`, `js/ui-accueil.js`). Ce compte-là ne sert qu'à la
+carte : l'image et l'avertissement de clôture lisent `Kit.joursRestantsListe`.
 
 ## 6. L'immuabilité d'un mois clôturé
 
@@ -187,6 +202,10 @@ Un agent ne recalcule jamais un mois figé, et n'écrit jamais de contournement
 côté client : si le trigger refuse, c'est qu'il a raison.
 
 Rouvrir un mois est un geste explicite, tracé, avec son propre écran.
+« Annuler », proposé 8 secondes après une clôture (lot 34), n'est pas une
+exception : il **rouvre** le mois, motif « Clôture annulée », et l'historique
+garde les deux événements. Une seule fonction pour les deux chemins de clôture,
+`UiReouverture.actionAnnulerCloture`.
 
 ---
 
@@ -320,14 +339,14 @@ npm run test:ui       # tests de fumée d'interface (jsdom, index.html réel)
 npm run mesures       # mise en page dans un VRAI navigateur (Playwright) : 390 px, puis sept tailles d'iPhone
 ```
 
-**Décomptes de référence au 2 septembre 2026 (branche `feat/redesign-2a`) :**
+**Décomptes de référence au 22 décembre 2026 (lot 34, `annuler-cloture`) :**
 
 | Suite | Assertions | Échecs |
 |---|---|---|
-| `node test/run.js` | **271** | 0 |
-| `npm run test:ui` | **2189** | 0 |
+| `node test/run.js` | **273** | 0 |
+| `npm run test:ui` | **2709** | 0 |
 
-(Avant le redesign 2A, `main` = `02dbd46` : 270 et 1976.)
+(Avant le lot 34, `main` = `5f6d4df` : 273 et 2585.)
 
 **`npm run mesures` n'est pas dans `test:ui`** : il a besoin de Playwright et
 d'un Chromium (`npm i -D playwright && npx playwright install chromium`, ou

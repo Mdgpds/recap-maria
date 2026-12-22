@@ -176,6 +176,7 @@
         travailles: Kit.joursTravailles(contrat, planningDe(entree), m.annee, m.mois, journees),
         etat: entree ? Kit.etatDuMois(m.annee, m.mois, entree.recap, auj) : null,
         restants: Kit.joursTravaillesRestants(contrat, planningDe(entree), m.annee, m.mois, auj, journees),
+        absencesAVenir: absencesAVenir(contrat, planningDe(entree), m, auj, journees),
         retards: moisEnRetard(chaine, m, auj),
         /* §25.1 — LA FAMILIARISATION DU JOUR. Le moteur ne connaît pas la
            date du jour (module pur) : c'est ici, et ici seulement, qu'on
@@ -192,10 +193,22 @@
     }).catch(function (e) {
       return {
         contrat: contrat, entree: null, journees: {}, travailles: [],
-        etat: null, restants: 0, retards: [], famDuJour: null, orphelines: [],
+        etat: null, restants: 0, absencesAVenir: 0, retards: [], famDuJour: null, orphelines: [],
         erreur: e
       };
     });
+  }
+
+  /* LOT 34 §1.9 — les journées de garde à venir du mois, notées en absence de
+     l'enfant. Les congés de Maria n'en sont pas : ils gardent le comportement
+     du lot 33. */
+  function absencesAVenir(contrat, planning, m, auj, journees) {
+    if (!auj) return 0;
+    return Kit.joursPlanning(contrat, planning, m.annee, m.mois).filter(function (d) {
+      var ligne = (journees || {})[d];
+      return d > auj && !!ligne && ligne.type === 'absence_enfant' &&
+        !global.Feries.estJourFerie(d);
+    }).length;
   }
 
   /* Ce que la période de familiarisation attend AUJOURD'HUI, ou `null` :
@@ -501,7 +514,14 @@
     if (global.UiRecap && !f.erreur) {
       var l = global.UiRecap.ligneCarte({
         m: m, aujourdhui: global.App.aujourdhui(), entree: f.entree,
-        restants: f.restants, precedent: f.precedent, envois: f.envois
+        /* LOT 34 §1.9 — une absence d'enfant notée d'avance compte encore ICI
+           comme une journée qui reste. Sans elle, noter l'absence de la
+           dernière journée ferait passer la carte à « Confirmer », et Maria
+           perdrait le chemin de l'image au moment où elle doit la refaire.
+           `restants` lui-même ne change pas : l'image et l'avertissement de
+           clôture gardent leur décompte. */
+        restants: f.restants + f.absencesAVenir,
+        precedent: f.precedent, envois: f.envois
       });
       if (l) carte.appendChild(global.UiRecap.etageRecap(c, l));
     }
@@ -1117,6 +1137,10 @@
      cache de `App.journees`. */
   function cloturerEtape(ctx, cible, entree, bouton) {
     if (bouton) { bouton.disabled = true; bouton.textContent = 'Clôture…'; }
+    /* LOT 34 — le parcours et l'étape sont capturés : quand la réponse arrive,
+       Maria a pu quitter le parcours, ou annuler la clôture d'avant. */
+    var p = parcours;
+    var rang = p.index;
     return global.App.journees(cible.contrat.id, cible.annee, cible.mois)
       .then(function (journees) {
         return global.UiDocument.construireInstantane({
@@ -1164,11 +1188,17 @@
             ' était déjà clôturé pour ' + cible.contrat.prenom_enfant + '.');
         } else {
           Kit.toast(Kit.moisCapitale(cible.annee, cible.mois) +
-            ' est clôturé pour ' + cible.contrat.prenom_enfant + '.');
+            ' est clôturé pour ' + cible.contrat.prenom_enfant + '.', false,
+            global.UiReouverture.actionAnnulerCloture({
+              contrat: cible.contrat, annee: cible.annee, mois: cible.mois,
+              rouvert: function () { reculerParcours(p, rang); }
+            }));
         }
-        parcours.faits.push(parcours.index);
-        parcours.index++;
-        return rendreEtape(ctx);
+        if (p.faits.indexOf(rang) === -1) p.faits.push(rang);
+        if (p.index === rang) p.index++;
+        /* L'écran AFFICHÉ, pas forcément celui-ci : dessiner l'étape d'office
+           l'écrirait par-dessus l'écran où Maria est allée entre-temps. */
+        return global.App.rafraichir();
       })
       .catch(function (e) {
         /* B.0-9 : l'échec est visible, et il dit ce qui reste vrai. */
@@ -1180,6 +1210,18 @@
         Kit.toast('Ce mois n’a pas été clôturé. ' + Kit.messageErreur(e) +
           ' Vous pouvez réessayer.', true);
       });
+  }
+
+  /* LOT 34 §2.2 — la clôture de l'étape `rang` vient d'être annulée : le
+     parcours y revient, et le bilan ne la compte plus. Les étapes passées
+     DEPUIS seront revues : elles sortent aussi de la liste des passées, sinon
+     elles y figureraient deux fois. On ne fait que corriger l'état ;
+     `App.rafraichir()` redessine ensuite l'écran affiché, quel qu'il soit, et
+     Maria n'est jamais déplacée si elle a quitté le parcours. */
+  function reculerParcours(p, rang) {
+    p.index = rang;
+    p.faits = p.faits.filter(function (i) { return i !== rang; });
+    p.passes = p.passes.filter(function (i) { return i < rang; });
   }
 
   function rendreFin(corps) {

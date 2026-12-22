@@ -668,6 +668,94 @@ const ECRANS = [
   controle('§6.3 l’image corrigée : le pied est peint en `--was`', imgC.pied === imgC.was, imgC.pied + ' / ' + imgC.was);
   await p30.close();
 
+  /* ------------------------------------------------------------------
+     LOT 34 — L'ABSENCE NOTÉE D'AVANCE, au 22 décembre. jsdom ignore la
+     spécificité : que l'ambre de l'absence gagne sur le blanc du jour à
+     venir ne se prouve qu'ici, en valeur calculée.
+     ------------------------------------------------------------------ */
+  console.log('\n=== LOT 34 §1.7 — un jour à venir, absent, garde la couleur de l’absence ===');
+  const p34 = await nouvellePage('2026-12-22');
+  await p34.evaluate(() => {
+    window.__FAUX__.JOURNEES.push({ id: 'a31', contrat_id: 'c1', jour: '2026-12-31', type: 'absence_enfant' });
+    window.App.invalider();
+  });
+  await allerP(p34, 'enfant', { contratId: 'c1', annee: 2026, mois: 12 });
+  const lireCases = () => p34.evaluate(() => {
+    const jeton = (n) => { const d = document.createElement('div'); d.style.background = getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+      document.body.appendChild(d); const v = getComputedStyle(d).backgroundColor; d.remove(); return v; };
+    const td = (n) => [...document.querySelectorAll('table.cal td')].find(t => t.querySelector('.num') && t.querySelector('.num').textContent.trim() === String(n));
+    const v = (n) => { const c = getComputedStyle(td(n)); return { fond: c.backgroundColor, bord: c.borderTopStyle, curseur: c.cursor, cadre: c.boxShadow }; };
+    return { absent: v(31), ordinaire: v(30), ferie: v(25), was: jeton('--was'), bg2: jeton('--bg2') };
+  });
+  const k34 = await lireCases();
+  controle('§1.7 le 31, absent : fond `--was`', k34.absent.fond === k34.was, k34.absent.fond + ' / ' + k34.was);
+  controle('§1.7 … et ses pointillés de jour à venir', k34.absent.bord === 'dashed', k34.absent.bord);
+  controle('§1.7 le 30, ordinaire : blanc, pointillé, et touchable (curseur)',
+    k34.ordinaire.fond === k34.bg2 && k34.ordinaire.bord === 'dashed' && k34.ordinaire.curseur === 'pointer', JSON.stringify(k34.ordinaire));
+  controle('§1.7 le 25, férié à venir : inerte (curseur)', k34.ferie.curseur === 'default', k34.ferie.curseur);
+  const mut34 = await p34.addStyleTag({ content: 'table.cal td.futur:not(.x1):not(.x2):not(.x3) { background: var(--bg2); }' });
+  const k34m = await lireCases();
+  controle('§1.7 la mesure mord : la règle du jour à venir sans `:not(.ab)` efface l’ambre', k34m.absent.fond !== k34m.was, k34m.absent.fond);
+  await mut34.evaluate(e => e.remove());
+  const ouvrirCase = (n) => p34.evaluate((n) => {
+    const t = [...document.querySelectorAll('table.cal td')].find(t => t.querySelector('.num') && t.querySelector('.num').textContent.trim() === String(n));
+    t.click();
+    const b = document.querySelector('#sheet .liste-choix button'); if (b) b.click();
+  }, n);
+  for (const [L, H] of [[320, 568], [390, 780], [440, 956]]) {
+    await p34.setViewportSize({ width: L, height: H });
+    for (const [n, quoi] of [[30, 'absence à noter'], [31, 'absence déjà notée']]) {
+      await allerP(p34, 'enfant', { contratId: 'c1', annee: 2026, mois: 12 });
+      await ouvrirCase(n); await p34.waitForTimeout(400);
+      const r34 = await mesurerEcran(p34, L);
+      const f34 = await p34.evaluate(() => { const s = document.getElementById('sheet').getBoundingClientRect();
+        const b = [...document.querySelectorAll('#sheet button')].find(x => x.textContent.trim() === 'Enregistrer');
+        const rb = b && b.getBoundingClientRect();
+        return { haut: Math.round(s.height), ok: !!rb && rb.bottom <= window.innerHeight + 0.5 && rb.height >= 44 && !b.disabled }; });
+      controle('§1.4 la feuille courte (' + quoi + ') ' + L + '×' + H + ' : rien ne déborde, rien n’est rogné, rien sous 44 px, « Enregistrer » à l’écran',
+        r34.deb.length + r34.rog.length + r34.pet.length === 0 && f34.ok, [].concat(r34.deb, r34.rog, r34.pet).slice(0, 4).join(' ; ') + ' feuille ' + f34.haut + ' px');
+      if (process.env.CAPTURES) await p34.screenshot({ path: path.join(process.env.CAPTURES, 'lot34-feuille-' + n + '-' + L + '.png') });
+    }
+  }
+  await p34.setViewportSize({ width: 390, height: 780 });
+  await allerP(p34, 'enfant', { contratId: 'c1', annee: 2026, mois: 12 });
+  if (process.env.CAPTURES) await p34.screenshot({ path: path.join(process.env.CAPTURES, 'lot34-calendrier-390.png') });
+  await p34.evaluate(() => document.querySelector('#barre button[aria-label="Marquer plusieurs jours"]').click());
+  await p34.waitForTimeout(200);
+  await p34.evaluate(() => [...document.querySelectorAll('table.cal td[role="checkbox"]')]
+    .find(t => t.querySelector('.num').textContent.trim() === '30').click());
+  await p34.waitForTimeout(200);
+  const s34 = await lireCases();
+  controle('§1.8 un jour à venir coché porte le cadre de sélection', /inset/.test(s34.ordinaire.cadre), s34.ordinaire.cadre);
+  if (process.env.CAPTURES) await p34.screenshot({ path: path.join(process.env.CAPTURES, 'lot34-selection-390.png') });
+  await p34.close();
+
+  console.log('\n=== LOT 34 §2 — le message de clôture et son « Annuler » ===');
+  const p342 = await nouvellePage('2026-12-22');
+  for (const [L, H] of [[320, 568], [390, 780], [440, 956]]) {
+    await p342.setViewportSize({ width: L, height: H });
+    await allerP(p342, 'accueil', {});
+    for (const [nom, texte] of [['document', 'Mois de Alouette clôturé'], ['fin de mois guidée', 'Septembre 2026 est clôturé pour Alouette.']]) {
+      const t = await p342.evaluate(async (texte) => {
+        window.__appuis = 0;
+        window.Kit.toast(texte, false, { libelle: 'Annuler', onclick: () => { window.__appuis++; } });
+        await new Promise(r => setTimeout(r, 400));
+        const m = document.getElementById('toast'), b = m.querySelector('.tact');
+        const rm = m.getBoundingClientRect(), rb = b.getBoundingClientRect(), a = getComputedStyle(b, '::after');
+        const cx = rb.left + rb.width / 2, cy = rb.top + rb.height / 2;
+        /* La cible se vérifie en TOUCHANT ses bords, pas en la déclarant. */
+        const touche = (x, y) => { const e = document.elementFromPoint(x, y); return e === b; };
+        return { dedans: rm.left >= 0 && rm.right <= window.innerWidth + 0.5 && rb.right <= rm.right && rb.left >= rm.left && rb.bottom <= rm.bottom + 0.5,
+          rogne: m.scrollWidth > m.clientWidth + 1, haut: parseFloat(a.height), large: parseFloat(a.width),
+          bords: touche(cx, cy - 21) && touche(cx, cy + 21) && touche(cx - 21, cy) && touche(cx + 21, cy) };
+      }, texte);
+      controle('§2 ' + L + '×' + H + ' · ' + nom + ' : message entier, cible de 44 px qui répond jusqu’à ses bords',
+        t.dedans && !t.rogne && t.haut >= 44 && t.large >= 44 && t.bords, JSON.stringify(t));
+      if (process.env.CAPTURES) await p342.screenshot({ path: path.join(process.env.CAPTURES, 'lot34-annuler-' + nom.slice(0, 3) + '-' + L + '.png') });
+    }
+  }
+  await p342.close();
+
   console.log('\nTOTAL — débordements ' + total.deb + ', rognés ' + total.rog +
     ', zones < 44 px ' + total.pet + ', feuilles invisibles ' + total.feuilles +
     ', contrôles en défaut ' + defauts);

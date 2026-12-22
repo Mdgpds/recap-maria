@@ -431,24 +431,28 @@ function moisDe(s, annee, mois) {
     '§16.3 : et elle dit que la réouverture existe — c’est le seul geste que ' +
     'Maria redoute');
 
-  /* A2 — aucun « Annuler » ne suit une clôture. La fonction `cloturer` ne
-     passe aucune action d'annulation au toast, et c'est ce qu'on vérifie :
-     un bouton qui défait aussitôt un geste réfléchi en affaiblit le sens. */
+  /* EXIGENCE CHANGÉE — LOT 34 §2 (Adrien, 22 décembre 2026). L'ancienne
+     assertion A2 interdisait tout « Annuler » après une clôture. Les deux
+     chemins le portent désormais, par la MÊME fonction partagée : aucun
+     n'écrit sa propre version. Le comportement est joué dans
+     `test/lot34.smoke.js`. */
   var corpsCloturer = corpsDeFonction(sourceDoc, 'function cloturer(');
   assert(corpsCloturer.length > 400,
     'C6 : la fonction `cloturer` est extraite ENTIÈREMENT (obtenu ' +
     corpsCloturer.length + ' caractères) — l’ancien découpage n’en voyait que ' +
     'les deux tiers');
-  assert(corpsCloturer.indexOf('Annuler') === -1,
-    'A2 : aucun « Annuler » n’est proposé après une clôture');
+  assert(corpsCloturer.indexOf('UiReouverture.actionAnnulerCloture(') !== -1 &&
+         corpsCloturer.indexOf('rouvrirRecap') === -1,
+    'lot 34 : la clôture depuis le document propose « Annuler », par la fonction partagée');
 
   var sourceAccueil = lire('js/ui-accueil.js');
   var corpsEtape = corpsDeFonction(sourceAccueil, 'function cloturerEtape(');
   assert(corpsEtape.length > 400,
     'C6 : la fonction `cloturerEtape` est extraite entièrement (obtenu ' +
     corpsEtape.length + ' caractères)');
-  assert(corpsEtape.indexOf('libelle: \'Annuler\'') === -1,
-    'A2 : ni sur le second chemin de clôture, celui de la fin de mois guidée');
+  assert(corpsEtape.indexOf('UiReouverture.actionAnnulerCloture(') !== -1 &&
+         corpsEtape.indexOf('rouvrirRecap') === -1,
+    'lot 34 : la fin de mois guidée aussi, par la même fonction');
 
   /* ==================================================================== */
   /* §16.1 c) — LA CLÔTURE EST BLOQUÉE                                    */

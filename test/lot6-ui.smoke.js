@@ -552,20 +552,22 @@ var sheet = document.getElementById('sheet');
     'sans dérouler un autre repli');
 
   /* Mai 2026 : 21 jours du lundi au vendredi, dont 4 fériés (1, 8, 14, 25).
-     LOT 7 — on ne saisit pas l'avenir : les jours POSTÉRIEURS au 24 ne sont
-     plus touchables. Un jour à venir touchable permettait de noter une absence
-     qui n'a pas encore eu lieu, ce qui rendait le décompte des jours restants
-     faux et la projection incohérente. Restent les jours ouvrés non fériés du
-     1er au 24 : 13. */
+     EXIGENCE CHANGÉE — LOT 34 §1.3 (décision d'Adrien du 22 décembre 2026).
+     Le lot 7 gelait tous les jours POSTÉRIEURS au 24 : 13 journées touchables.
+     L'absence d'un enfant se note désormais d'avance : s'y ajoutent les jours
+     de garde restants du mois, du 26 au 29, soit 17. Le lundi 25, férié, et le
+     week-end restent inertes. */
   var touchables = corps.querySelectorAll('table.cal td[role="button"]');
-  assert(touchables.length === 13,
-    'LOT 7 : 13 journées touchables — ni week-end, ni férié, ni à venir (obtenu ' +
+  assert(touchables.length === 17,
+    'LOT 34 : 17 journées touchables, jours de garde à venir compris, ni week-end ni férié (obtenu ' +
     touchables.length + ')');
   var futurs = corps.querySelectorAll('table.cal td.futur');
   assert(futurs.length > 0, 'LOT 7 : les jours à venir sont marqués');
-  assert(Array.prototype.every.call(futurs, function (td) {
-    return td.getAttribute('role') !== 'button';
-  }), 'LOT 7 : aucun jour à venir ne réagit à l’appui');
+  var futursOuverts = Array.prototype.filter.call(futurs, function (td) {
+    return td.getAttribute('role') === 'button';
+  }).map(function (td) { return txt(td.querySelector('.num')); }).join(',');
+  assert(futursOuverts === '26,27,28,29',
+    'LOT 34 : à venir, seuls les jours de garde non fériés réagissent à l’appui (obtenu ' + futursOuverts + ')');
   var auj = corps.querySelectorAll('table.cal td.auj');
   assert(auj.length === 1 && txt(auj[0].querySelector('.num')) === '24',
     'LOT 7 : le repère « aujourd’hui » est posé sur le 24, et sur lui seul');
