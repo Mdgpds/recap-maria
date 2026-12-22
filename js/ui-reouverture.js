@@ -159,6 +159,47 @@
       });
   }
 
+  /* LOT 34 §2 — « ANNULER », JUSTE APRÈS UNE CLÔTURE (Adrien, 22 décembre
+     2026 ; remplace la décision par défaut du 10 août).
+
+     UNE SEULE fonction pour les deux chemins de clôture, le document et la fin
+     de mois guidée. Elle rend l'action du message éphémère. Annuler, c'est
+     ROUVRIR : la base écrit son événement, l'historique garde « Clôturé » puis
+     « Rouvert », motif « Clôture annulée ». Rien n'est effacé.
+
+     opts = { contrat, annee, mois, rouvert } — CAPTURÉS à la clôture, jamais
+     relus à l'appui : Maria a pu changer d'écran. `rouvert`, facultatif, est
+     appelé une fois le mois rouvert, avant le rafraîchissement : la fin de
+     mois guidée y recule d'une étape. */
+  function actionAnnulerCloture(opts) {
+    var fait = false;
+    return {
+      libelle: 'Annuler',
+      onclick: function () {
+        if (fait) return;             // un double appui n'annule qu'une fois
+        fait = true;
+        annulerCloture(opts);
+      }
+    };
+  }
+
+  function annulerCloture(opts) {
+    return global.DB.rouvrirRecap(opts.contrat.id, opts.annee, opts.mois, 'Clôture annulée')
+      .then(function (ligne) {
+        global.App.invalider();
+        /* `null` : le mois était déjà rouvert, depuis un autre appareil. */
+        Kit.toast(ligne
+          ? 'Clôture annulée. ' + Kit.moisCapitale(opts.annee, opts.mois).split(' ')[0] +
+            ' est de nouveau ouvert.'
+          : 'Ce mois était déjà rouvert.');
+        if (typeof opts.rouvert === 'function') opts.rouvert();
+        return global.App.rafraichir();
+      }, function (e) {
+        Kit.toast('Annulation impossible : ' + Kit.messageErreur(e) +
+          ' Le mois reste clôturé.', true);
+      });
+  }
+
   /* ------------------------------------------------------------------ */
   /* 2 bis. LOT 30 — ROUVRIR DEPUIS LÀ OÙ ON EST, ET POURSUIVRE LE GESTE  */
   /*                                                                     */
@@ -488,6 +529,7 @@
   global.UiReouverture = {
     actionsMoisCloture: actionsMoisCloture,
     feuilleRouvrir: feuilleRouvrir,
+    actionAnnulerCloture: actionAnnulerCloture,
     /* LOT 30 — le modèle du congé, généralisé. */
     feuilleRouvrirEtContinuer: feuilleRouvrirEtContinuer,
     moisRouvert: moisRouvert,

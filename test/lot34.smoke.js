@@ -1,5 +1,6 @@
 /* ============================================================================
-   Test de fumée — LOT 34 : NOTER UNE ABSENCE À L'AVANCE.
+   Test de fumée — LOT 34 : NOTER UNE ABSENCE À L'AVANCE, ANNULER UNE
+   CLÔTURE.
 
    Monte le vrai `index.html`, le vrai moteur et la vraie couche `db.js` sur le
    décor fictif partagé (`test/fixtures/faux-supabase-390.js`). Les écritures
@@ -81,6 +82,35 @@ async function monter(iso, mutations) {
   };
   w.DB.supprimerJournees = function (c, js) {
     A.journal.push(['supprimerN', c, js.slice()]); js.forEach(function (j) { retirer(c, j); }); return Promise.resolve(true);
+  };
+
+  /* La clôture et la réouverture, avec la règle de la base : `null` quand il
+     n'y a rien à changer, un événement écrit à chaque changement de statut. */
+  A.evenements = [];
+  function recap(c, a, m) { return F.RECAPS.filter(function (r) { return r.contrat_id === c && r.annee === a && r.mois === m; })[0] || null; }
+  A.recap = recap;
+  w.DB.recloturerRecap = function (c, a, m, donnees) {
+    A.journal.push(['cloturer', c, a, m]);
+    if (A.clotureCassee) return Promise.reject(new Error('Failed to fetch'));
+    var r = recap(c, a, m);
+    if (r && r.statut === 'fige') return Promise.resolve(null);
+    if (!r) { r = { id: 'r' + c + m, contrat_id: c, annee: a, mois: m, transmis_le: null, audit_note: null }; F.RECAPS.push(r); }
+    r.statut = 'fige'; r.fige_le = A.iso + 'T10:00:00Z'; r.donnees = donnees;
+    A.evenements.push([r.id, 'cloture', null]);
+    return Promise.resolve(r);
+  };
+  w.DB.rouvrirRecap = function (c, a, m, motif) {
+    A.journal.push(['rouvrir', c, a, m, motif]);
+    if (A.reouvertureCassee) return Promise.reject(new Error('Failed to fetch'));
+    var r = recap(c, a, m);
+    if (!r || r.statut !== 'fige') return Promise.resolve(null);
+    r.statut = 'brouillon'; r.fige_le = null; r.audit_note = motif;
+    A.evenements.push([r.id, 'reouverture', motif]);
+    return Promise.resolve(r);
+  };
+  w.DB.listEvenementsRecap = function (id) {
+    return Promise.resolve(A.evenements.filter(function (e) { return e[0] === id; }).map(function (e, i) {
+      return { id: 'e' + i, recap_id: id, type: e[1], motif: e[2], survenu_le: '2026-12-22T10:0' + i + ':00Z' }; }));
   };
 
   w.document.dispatchEvent(new w.Event('DOMContentLoaded'));
@@ -416,7 +446,150 @@ async function absence31(A) {
     return B.lignes('c1', '2026-12-31').length === 0; },
     { 'js/ui-enfant.js': [["if (type === 'absence_enfant') {\n              poser('retour'", "if (false) {\n              poser('retour'"]] }, 'le retour à la normale retiré');
 
-  /* §SUITE — le commit 2 (« Annuler » après une clôture) s'ajoute ici. */
+  /* ================================================================== */
+  console.log('\n--- §2 : « Annuler », depuis le document du mois ---');
+  /* Le décor porte des mois en retard ; on travaille sur novembre. */
+  function annuler(B) { return B.d.querySelector('#toast.on .tact'); }
+  function rouvertures(B) { return JSON.stringify(B.journal.filter(function (x) { return x[0] === 'rouvrir'; })); }
+  var ATTENDU_C1 = '[["rouvrir","c1",2026,11,"Clôture annulée"]]';
+  async function cloturerDocument(B, cid) {
+    await B.aller('document', { contratId: cid || 'c1', annee: 2026, mois: 11 });
+    B.bouton(B.corps, 'Clôturer le mois').click(); await pause(100);
+    B.bouton(B.sheet, 'Oui, clôturer le mois').click(); await pause(200);
+  }
+  A = await monter('2026-12-22');
+  var delais = [], vraiMinuteur = A.w.setTimeout;
+  A.w.setTimeout = function (f, ms) { delais.push(ms); return vraiMinuteur.apply(A.w, arguments); };
+  await cloturerDocument(A);
+  egal(A.recap('c1', 2026, 11).statut, 'fige', '§2.1 : (décor) novembre est clôturé');
+  assert(A.toast().indexOf('Mois de Alouette clôturé') === 0 && !!annuler(A), '§2.1 : « Mois de Alouette clôturé », avec « Annuler »');
+  assert(delais.indexOf(8000) !== -1, '§2.1 : le message reste 8 secondes');
+  A.w.setTimeout = vraiMinuteur;
+  var bt = annuler(A); bt.click(); bt.click(); await pause(250);
+  egal(rouvertures(A), ATTENDU_C1, '§2.3 : UN appel à `rouvrirRecap`, bon contrat, bon mois, motif « Clôture annulée » (même en double appui)');
+  egal(A.toast(), 'Clôture annulée. Novembre est de nouveau ouvert.', '§2.1 : le message, mot pour mot');
+  assert(!annuler(A), '§2.1 : … sans bouton');
+  assert(!A.ouverte(), '§2.1 : ni confirmation ni motif demandés');
+  assert(!!A.bouton(A.corps, 'Clôturer le mois') || !!A.bouton(A.corps, 'Reclôturer novembre'), '§2.2 : l’écran s’est rafraîchi, le mois est ouvert');
+  assert(txt(A.corps).indexOf('à clôturer à nouveau') !== -1, '§2.3 : il prend l’état « rouvert » existant');
+  egal(A.evenements.map(function (e) { return e[1] + ':' + e[2]; }).join(' | '), 'cloture:null | reouverture:Clôture annulée', '§2.3 : l’historique garde les deux événements');
+  egal(A.F.ENVOIS.length + '|' + A.recap('c1', 2026, 11).transmis_le, '0|null', '§2.3 : rien dans `recap_envoi`, `transmis_le` ne bouge pas');
+
+  /* « Reclôturer » hérite du bouton. */
+  A.journal.length = 0;
+  (A.bouton(A.corps, 'Reclôturer novembre') || A.bouton(A.corps, 'Clôturer le mois')).click(); await pause(100);
+  A.bouton(A.sheet, 'Oui, clôturer le mois').click(); await pause(200);
+  assert(!!annuler(A), '§2.2 : « Reclôturer » porte aussi « Annuler »');
+
+  /* Maria a changé d'écran, pour le document d'un AUTRE enfant. */
+  await A.aller('document', { contratId: 'c2', annee: 2026, mois: 10 });
+  annuler(A).click(); await pause(250);
+  egal(rouvertures(A), ATTENDU_C1, '§2.3 : écran changé entre-temps — c’est toujours novembre d’Alouette qui est rouvert');
+  assert(txt(A.d.getElementById('barre')).indexOf('Aigrette') !== -1, '§2.2 : … et Maria reste où elle est');
+
+  console.log('\n--- §2.4 : les cas particuliers ---');
+  await cloturerDocument(A);
+  A.recap('c1', 2026, 11).statut = 'brouillon'; annuler(A).click(); await pause(250);
+  egal(A.toast(), 'Ce mois était déjà rouvert.', '§2.4 : déjà rouvert ailleurs — on le dit');
+  assert(!!A.bouton(A.corps, 'Clôturer le mois') || !!A.bouton(A.corps, 'Reclôturer novembre'), '§2.4 : … et l’écran se rafraîchit');
+  await cloturerDocument(A);
+  A.reouvertureCassee = true; annuler(A).click(); await pause(250); A.reouvertureCassee = false;
+  egal(A.toast(), 'Annulation impossible : ' + txt({ textContent: A.w.Kit.messageErreur(new Error('Failed to fetch')) }) + ' Le mois reste clôturé.',
+    '§2.4 : l’annulation échoue — la raison, et ce qui reste vrai');
+  egal(A.recap('c1', 2026, 11).statut, 'fige', '§2.4 : … le mois est bien resté clôturé');
+  await A.aller('document', { contratId: 'c2', annee: 2026, mois: 11 });
+  A.bouton(A.corps, 'Clôturer le mois').click(); await pause(100);
+  A.F.RECAPS.push({ id: 'rx', contrat_id: 'c2', annee: 2026, mois: 11, statut: 'fige', donnees: {}, transmis_le: null });
+  A.bouton(A.sheet, 'Oui, clôturer le mois').click(); await pause(200);
+  assert(A.toast().indexOf('Ce mois était déjà clôturé') === 0 && !annuler(A), '§2.4 : déjà clôturé ailleurs — message actuel, sans « Annuler »');
+  A.F.RECAPS.splice(A.F.RECAPS.length - 1, 1); A.w.App.invalider();
+  A.clotureCassee = true; await cloturerDocument(A, 'c2'); A.clotureCassee = false;
+  assert(A.toast().indexOf('Clôture impossible') === 0 && !annuler(A), '§2.4 : la clôture échoue — message d’erreur, sans « Annuler »');
+  A.fermer();
+
+  /* « Oui, clôturer le mois » (lot 33) : la demande de clôture ne se rejoue pas. */
+  async function parConfirmer(B) {
+    B.F.ENVOIS.push({ id: 'p', contrat_id: 'c1', annee: 2026, mois: 11, nature: 'previsionnel', envoye_le: '2026-11-25T17:00:00.000Z',
+      donnees: { lignes: [], jours: B.w.UiRecap.etatsDesJours({ contrat: B.w.App.contratParId('c1'), journees: {}, annee: 2026, mois: 11,
+        entree: B.w.App.moisDe(await B.w.App.serie(B.w.App.contratParId('c1'), { annee: 2026, mois: 11 }), 2026, 11) }), joursAVenir: [] } });
+    B.w.App.invalider();
+    await B.aller('confirmer', { contratId: 'c1', annee: 2026, mois: 11 });
+    B.bouton(B.corps, 'Oui, clôturer le mois').click(); await pause(250);
+    B.bouton(B.sheet, 'Oui, clôturer le mois').click(); await pause(250);
+    if (!annuler(B)) return null;
+    annuler(B).click(); await pause(300);
+    return B.recap('c1', 2026, 11).statut === 'brouillon' && !B.ouverte();
+  }
+  A = await monter('2026-12-22');
+  egal(await parConfirmer(A), true, '§2.2 : par « Oui, clôturer le mois », « Annuler » rouvre et la feuille de clôture ne resurgit pas');
+  A.fermer();
+
+  /* ================================================================== */
+  console.log('\n--- §2.2 : la fin de mois guidée ---');
+  async function guidee(B) {
+    var l = [['c1', 11], ['c2', 11], ['c1', 10]].map(function (x) {
+      return { contrat: B.w.App.contratParId(x[0]), annee: 2026, mois: x[1], echu: true }; });
+    await B.aller('finDeMois', { liste: l });
+  }
+  async function clo(B) { B.bouton(B.corps, 'Clôturer et continuer').click(); await pause(250); }
+  function etape(B) { var t = B.corps.querySelector('.etape-tt .tt'); return t ? txt(t) : ''; }
+  A = await monter('2026-12-22');
+  await guidee(A); await clo(A);
+  egal(etape(A), 'Novembre 2026 — Aigrette', '§2.2 : (décor) la clôture passe à l’enfant suivant');
+  assert(A.toast().indexOf('est clôturé pour Alouette') !== -1 && !!annuler(A), '§2.2 : le message porte « Annuler »');
+  annuler(A).click(); await pause(300);
+  egal(rouvertures(A), ATTENDU_C1, '§2.2 : le mois rouvert est celui qui vient d’être clôturé, pas celui affiché');
+  egal(etape(A), 'Novembre 2026 — Alouette', '§2.2 : retour à l’étape du mois annulé');
+  assert(!!A.bouton(A.corps, 'Clôturer et continuer'), '§2.2 : … sur des données relues, à clôturer de nouveau');
+  egal(A.corps.querySelectorAll('.etapes .fait').length, 0, '§2.2 : … l’étape n’est plus cochée');
+  await clo(A); await clo(A);
+  egal(etape(A), 'Octobre 2026 — Alouette', '§2.2 : (décor) deux clôtures à la suite');
+  A.journal.length = 0; annuler(A).click(); await pause(300);
+  egal(rouvertures(A), '[["rouvrir","c2",2026,11,"Clôture annulée"]]', '§2.2 : seule la dernière s’annule');
+  /* Passer l'étape pendant que le message est là, puis annuler. */
+  await clo(A);
+  A.bouton(A.corps, 'Passer pour l’instant').click(); await pause(150);
+  egal(etape(A), '2 mois clôturés sur 3', '§2.2 : (décor) le bilan avant l’annulation');
+  annuler(A).click(); await pause(300);
+  egal(etape(A), 'Novembre 2026 — Aigrette', '§2.2 : depuis le bilan, « Annuler » ramène à l’étape');
+  A.bouton(A.corps, 'Passer pour l’instant').click(); await pause(150);
+  A.bouton(A.corps, 'Passer pour l’instant').click(); await pause(150);
+  egal(etape(A), '1 mois clôturé sur 3', '§2.2 : le bilan reste juste');
+  assert(txt(A.corps).indexOf('Vous avez passé le mois de Aigrette et Alouette.') !== -1, '§2.2 : … et chaque étape passée n’y figure qu’une fois');
+  A.fermer();
+
+  /* Parcours quitté. */
+  A = await monter('2026-12-22');
+  await guidee(A); await clo(A);
+  A.bouton(A.corps, 'Arrêter ici').click(); await pause(250);
+  annuler(A).click(); await pause(300);
+  egal(A.recap('c1', 2026, 11).statut, 'brouillon', '§2.2 : parcours quitté — le mois est rouvert');
+  egal(txt(A.d.querySelector('#barre h1')), 'Mes enfants', '§2.2 : … Maria reste sur l’accueil');
+  egal(A.toast(), 'Clôture annulée. Novembre est de nouveau ouvert.', '§2.2 : … sans erreur');
+  /* Quitter PENDANT la clôture : l'étape ne s'écrit pas sur l'autre écran. */
+  await guidee(A); A.bouton(A.corps, 'Clôturer et continuer').click(); A.w.App.aller('menu', {}, true); await pause(400);
+  assert(A.recap('c1', 2026, 11).statut === 'fige' && !etape(A) && A.toast().indexOf('n’a pas été clôturé') === -1,
+    '§2.2 : écran quitté pendant la clôture — il n’est pas recouvert, et rien ne dit que la clôture a échoué');
+  A.reouvertureCassee = false; A.clotureCassee = true;
+  await guidee(A); A.bouton(A.corps, 'Passer pour l’instant').click(); await pause(150); await clo(A);
+  assert(A.toast().indexOf('n’a pas été clôturé') !== -1 && !annuler(A), '§2.4 : clôture en échec dans le parcours — sans « Annuler »');
+  A.fermer();
+
+  console.log('\n--- §2 : les mesures mordent ---');
+  await mord('2026-12-22', async function (B) { return (await parConfirmer(B)) === true; },
+    { 'js/ui-document.js': [['delete ctx.params.cloturer;', '']] }, 'la feuille de clôture qui resurgit après « Annuler »');
+  await mord('2026-12-22', async function (B) {
+    await cloturerDocument(B); await B.aller('document', { contratId: 'c2', annee: 2026, mois: 10 });
+    annuler(B).click(); await pause(250); return rouvertures(B) === ATTENDU_C1; },
+    { 'js/ui-document.js': [['global.UiReouverture.actionAnnulerCloture(cible)',
+      "{ libelle: 'Annuler', onclick: function () { global.UiReouverture.actionAnnulerCloture({ contrat: vue.contrat, annee: vue.annee, mois: vue.mois }).onclick(); } }"]] },
+    'le mois relu à l’appui au lieu d’être capturé');
+  await mord('2026-12-22', async function (B) {
+    await guidee(B); await clo(B); annuler(B).click(); await pause(300); return etape(B) === 'Novembre 2026 — Alouette'; },
+    { 'js/ui-accueil.js': [['reculerParcours(p, rang);', '']] }, 'le parcours qui ne revient pas à l’étape');
+  await mord('2026-12-22', async function (B) {
+    await cloturerDocument(B); var b = annuler(B); b.click(); b.click(); await pause(250); return rouvertures(B) === ATTENDU_C1; },
+    { 'js/ui-reouverture.js': [['if (fait) return;', '']] }, 'le double appui');
 
   console.log('\n' + reussis + ' réussi(s), ' + echecs + ' échec(s)');
   if (echecs) { console.log('lot 34 : ÉCHEC'); process.exit(1); }

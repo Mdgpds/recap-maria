@@ -1649,6 +1649,12 @@ textarea.inp:focus, .note-mois:focus { outline: 2px solid var(--ac); outline-off
 .toast .tact {
   background: none; border: none; color: var(--bg2); font: inherit; font-weight: 700;
   text-decoration: underline; cursor: pointer; padding: 2px 0 2px 14px; float: right;
+  position: relative;
+}
+/* LOT 34 — la cible de « Annuler » fait 44 px, sans grossir le message. */
+.toast .tact::after {
+  content: ''; position: absolute; top: 50%; left: 50%; width: 100%; height: 44px;
+  min-width: 44px; min-height: 44px; transform: translate(-50%, -50%);
 }
 
 .msg { font-size: 13px; margin: 0 0 8px; color: var(--ink3); }

@@ -106,7 +106,12 @@
            clôture existante s'ouvre d'elle-même, avec ses garde-fous — si le
            document a refusé de proposer la clôture, rien ne s'ouvre et ses
            encarts disent pourquoi. */
-        if (ctx.params.cloturer && !entree.fige && vue.clotureProposee && !vue.lectureSeule) demanderCloture();
+        if (ctx.params.cloturer && !entree.fige && vue.clotureProposee && !vue.lectureSeule) {
+          /* LOT 34 — la demande ne vaut qu'UNE fois. Restée dans la pile, elle
+             rouvrirait la feuille de clôture dès que Maria annule. */
+          delete ctx.params.cloturer;
+          demanderCloture();
+        }
       });
     });
   }
@@ -1523,7 +1528,10 @@
      L'horodatage est produit par la base : plus d'objet Date ici. */
   function cloturer(bouton, snap) {
     bouton.disabled = true;
-    global.DB.recloturerRecap(vue.contrat.id, vue.annee, vue.mois, snap || instantane())
+    /* LOT 34 — capturés ici : « Annuler » doit viser CE mois, même si un autre
+       document est à l'écran quand Maria l'appuie. */
+    var cible = { contrat: vue.contrat, annee: vue.annee, mois: vue.mois };
+    global.DB.recloturerRecap(cible.contrat.id, cible.annee, cible.mois, snap || instantane())
       .then(function (ligne) {
         global.App.invalider();
         Kit.fermerFeuille();
@@ -1535,7 +1543,8 @@
              verrouillé » sur un mois pourtant bel et bien clôturé. */
           Kit.toast('Ce mois était déjà clôturé — depuis un autre appareil, sans doute.');
         } else {
-          Kit.toast('Mois de ' + vue.contrat.prenom_enfant + ' clôturé');
+          Kit.toast('Mois de ' + cible.contrat.prenom_enfant + ' clôturé', false,
+            global.UiReouverture.actionAnnulerCloture(cible));
         }
         return global.App.rafraichir();
       })

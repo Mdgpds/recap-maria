@@ -3846,16 +3846,9 @@
      exactement le genre de chose qu'on fait par erreur, et défaire cinq
      journées à la main, une par une, sur quatre enfants, personne ne le fait.
 
-     CE QUE « ANNULER » NE COUVRE PAS : la clôture d'un mois.
-     La spécification demandait de pouvoir annuler une clôture SANS écrire
-     d'événement de réouverture. Ce n'est plus possible : depuis le correctif
-     B1 du lot 13, la base écrit elle-même l'événement dès qu'un statut change,
-     quel que soit le chemin — c'était tout l'objet de la correction, et une
-     réouverture sans trace ne doit plus pouvoir exister. Entre le confort d'une
-     annulation et la garantie que l'historique dit vrai, on garde la garantie.
-     Maria qui s'est trompée rouvre le mois normalement, avec un motif : le
-     chemin existe depuis le lot 13.
-     // DÉCISION EN ATTENTE : arbitrage signalé à Adrien, réponse par défaut.
+     La clôture d'un mois a son propre « Annuler » depuis le lot 34
+     (`UiReouverture.actionAnnulerCloture`) : il ROUVRE le mois, et la base en
+     garde la trace.
 
      `retour` = { contrats: [id…], jours: ['YYYY-MM-DD'…] } — l'empreinte de ce
      qui va changer, prise AVANT l'écriture. */

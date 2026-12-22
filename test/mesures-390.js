@@ -730,6 +730,32 @@ const ECRANS = [
   if (process.env.CAPTURES) await p34.screenshot({ path: path.join(process.env.CAPTURES, 'lot34-selection-390.png') });
   await p34.close();
 
+  console.log('\n=== LOT 34 §2 — le message de clôture et son « Annuler » ===');
+  const p342 = await nouvellePage('2026-12-22');
+  for (const [L, H] of [[320, 568], [390, 780], [440, 956]]) {
+    await p342.setViewportSize({ width: L, height: H });
+    await allerP(p342, 'accueil', {});
+    for (const [nom, texte] of [['document', 'Mois de Alouette clôturé'], ['fin de mois guidée', 'Septembre 2026 est clôturé pour Alouette.']]) {
+      const t = await p342.evaluate(async (texte) => {
+        window.__appuis = 0;
+        window.Kit.toast(texte, false, { libelle: 'Annuler', onclick: () => { window.__appuis++; } });
+        await new Promise(r => setTimeout(r, 400));
+        const m = document.getElementById('toast'), b = m.querySelector('.tact');
+        const rm = m.getBoundingClientRect(), rb = b.getBoundingClientRect(), a = getComputedStyle(b, '::after');
+        const cx = rb.left + rb.width / 2, cy = rb.top + rb.height / 2;
+        /* La cible se vérifie en TOUCHANT ses bords, pas en la déclarant. */
+        const touche = (x, y) => { const e = document.elementFromPoint(x, y); return e === b; };
+        return { dedans: rm.left >= 0 && rm.right <= window.innerWidth + 0.5 && rb.right <= rm.right && rb.left >= rm.left && rb.bottom <= rm.bottom + 0.5,
+          rogne: m.scrollWidth > m.clientWidth + 1, haut: parseFloat(a.height), large: parseFloat(a.width),
+          bords: touche(cx, cy - 21) && touche(cx, cy + 21) && touche(cx - 21, cy) && touche(cx + 21, cy) };
+      }, texte);
+      controle('§2 ' + L + '×' + H + ' · ' + nom + ' : message entier, cible de 44 px qui répond jusqu’à ses bords',
+        t.dedans && !t.rogne && t.haut >= 44 && t.large >= 44 && t.bords, JSON.stringify(t));
+      if (process.env.CAPTURES) await p342.screenshot({ path: path.join(process.env.CAPTURES, 'lot34-annuler-' + nom.slice(0, 3) + '-' + L + '.png') });
+    }
+  }
+  await p342.close();
+
   console.log('\nTOTAL — débordements ' + total.deb + ', rognés ' + total.rog +
     ', zones < 44 px ' + total.pet + ', feuilles invisibles ' + total.feuilles +
     ', contrôles en défaut ' + defauts);

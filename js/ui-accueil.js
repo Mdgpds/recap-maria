@@ -1137,6 +1137,10 @@
      cache de `App.journees`. */
   function cloturerEtape(ctx, cible, entree, bouton) {
     if (bouton) { bouton.disabled = true; bouton.textContent = 'Clôture…'; }
+    /* LOT 34 — le parcours et l'étape sont capturés : quand la réponse arrive,
+       Maria a pu quitter le parcours, ou annuler la clôture d'avant. */
+    var p = parcours;
+    var rang = p.index;
     return global.App.journees(cible.contrat.id, cible.annee, cible.mois)
       .then(function (journees) {
         return global.UiDocument.construireInstantane({
@@ -1184,11 +1188,17 @@
             ' était déjà clôturé pour ' + cible.contrat.prenom_enfant + '.');
         } else {
           Kit.toast(Kit.moisCapitale(cible.annee, cible.mois) +
-            ' est clôturé pour ' + cible.contrat.prenom_enfant + '.');
+            ' est clôturé pour ' + cible.contrat.prenom_enfant + '.', false,
+            global.UiReouverture.actionAnnulerCloture({
+              contrat: cible.contrat, annee: cible.annee, mois: cible.mois,
+              rouvert: function () { reculerParcours(p, rang); }
+            }));
         }
-        parcours.faits.push(parcours.index);
-        parcours.index++;
-        return rendreEtape(ctx);
+        if (p.faits.indexOf(rang) === -1) p.faits.push(rang);
+        if (p.index === rang) p.index++;
+        /* L'écran AFFICHÉ, pas forcément celui-ci : dessiner l'étape d'office
+           l'écrirait par-dessus l'écran où Maria est allée entre-temps. */
+        return global.App.rafraichir();
       })
       .catch(function (e) {
         /* B.0-9 : l'échec est visible, et il dit ce qui reste vrai. */
@@ -1200,6 +1210,18 @@
         Kit.toast('Ce mois n’a pas été clôturé. ' + Kit.messageErreur(e) +
           ' Vous pouvez réessayer.', true);
       });
+  }
+
+  /* LOT 34 §2.2 — la clôture de l'étape `rang` vient d'être annulée : le
+     parcours y revient, et le bilan ne la compte plus. Les étapes passées
+     DEPUIS seront revues : elles sortent aussi de la liste des passées, sinon
+     elles y figureraient deux fois. On ne fait que corriger l'état ;
+     `App.rafraichir()` redessine ensuite l'écran affiché, quel qu'il soit, et
+     Maria n'est jamais déplacée si elle a quitté le parcours. */
+  function reculerParcours(p, rang) {
+    p.index = rang;
+    p.faits = p.faits.filter(function (i) { return i !== rang; });
+    p.passes = p.passes.filter(function (i) { return i < rang; });
   }
 
   function rendreFin(corps) {

@@ -202,6 +202,10 @@ Un agent ne recalcule jamais un mois figé, et n'écrit jamais de contournement
 côté client : si le trigger refuse, c'est qu'il a raison.
 
 Rouvrir un mois est un geste explicite, tracé, avec son propre écran.
+« Annuler », proposé 8 secondes après une clôture (lot 34), n'est pas une
+exception : il **rouvre** le mois, motif « Clôture annulée », et l'historique
+garde les deux événements. Une seule fonction pour les deux chemins de clôture,
+`UiReouverture.actionAnnulerCloture`.
 
 ---
 
@@ -335,12 +339,12 @@ npm run test:ui       # tests de fumée d'interface (jsdom, index.html réel)
 npm run mesures       # mise en page dans un VRAI navigateur (Playwright) : 390 px, puis sept tailles d'iPhone
 ```
 
-**Décomptes de référence au 22 décembre 2026 (lot 34, `absence-a-venir`) :**
+**Décomptes de référence au 22 décembre 2026 (lot 34, `annuler-cloture`) :**
 
 | Suite | Assertions | Échecs |
 |---|---|---|
 | `node test/run.js` | **273** | 0 |
-| `npm run test:ui` | **2667** | 0 |
+| `npm run test:ui` | **2709** | 0 |
 
 (Avant le lot 34, `main` = `5f6d4df` : 273 et 2585.)
 
