@@ -3944,7 +3944,12 @@
   }
 
   function poserPresence(d, bouton) {
-    if (Kit.typeDuJour(vue.journees, d) === 'presence') { Kit.fermerFeuille(); return; }
+    /* « Rien à faire » se lit sur la LIGNE, jamais sur le type : un départ
+       anticipé, un retard ou une arrivée plus tardive vivent sur une ligne de
+       type `presence`. Tester le type fermait la feuille sans rien écrire, et
+       la déclaration restait (décembre 2026). Seule l'absence de ligne est une
+       journée ordinaire (B.0-2). */
+    if (!(vue.journees || {})[d]) { Kit.fermerFeuille(); return; }
     ecrire(global.DB.supprimerJournee(vue.contrat.id, d), bouton, 'Journée enregistrée',
       { contrats: [vue.contrat.id], jours: [d] });
   }

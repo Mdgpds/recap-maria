@@ -591,6 +591,50 @@ async function absence31(A) {
     await cloturerDocument(B); var b = annuler(B); b.click(); b.click(); await pause(250); return rouvertures(B) === ATTENDU_C1; },
     { 'js/ui-reouverture.js': [['if (fait) return;', '']] }, 'le double appui');
 
+  /* ================================================================== */
+  /* CORRECTIF — « Finalement, rien de particulier » sur une journée qui ne
+     porte QU'UNE déclaration d'horaire, sans note. Le geste fermait la feuille
+     sans rien écrire : la ligne est de type `presence`, et l'écran en
+     concluait qu'il n'y avait rien à défaire. */
+  console.log('\n--- Correctif : retirer une déclaration d’horaire ---');
+  var DECLARATIONS = [
+    ['un retard', { ecart_evenement: 'retard_parent', ecart_minutes: 30, ecart_heure_reelle: '18:30', ecart_impute_sur: null, entretien_du: true }],
+    ['un départ anticipé', { ecart_evenement: 'liberation_anticipee', ecart_minutes: -60, ecart_heure_reelle: '17:00', ecart_impute_sur: 'recuperation', entretien_du: true }],
+    ['une arrivée plus tardive', { ecart_evenement: 'arrivee_decalee', ecart_minutes: -60, ecart_heure_reelle: '09:30', ecart_impute_sur: 'recuperation', entretien_du: true }],
+    ['un départ anticipé sans entretien', { ecart_evenement: 'liberation_anticipee', ecart_minutes: -60, ecart_heure_reelle: '17:00', ecart_impute_sur: 'recuperation', entretien_du: false }]
+  ];
+  async function retirerDeclaration(B, champs) {
+    for (var i = B.F.JOURNEES.length - 1; i >= 0; i--) {
+      if (B.F.JOURNEES[i].contrat_id === 'c1' && B.F.JOURNEES[i].jour === '2026-12-22') B.F.JOURNEES.splice(i, 1);
+    }
+    B.jour(B.iso); await B.enfant();
+    var ordinaire = JSON.stringify((await B.mois()).resultat);
+    B.F.JOURNEES.push(Object.assign({ id: 'decl', contrat_id: 'c1', jour: '2026-12-22', type: 'presence' }, champs));
+    B.jour(B.iso); await B.enfant();
+    var declare = JSON.stringify((await B.mois()).resultat);
+    await B.toucher(22);
+    await B.choisir('Finalement, rien de particulier ce jour-là'); await B.enregistrer();
+    return B.lignes('c1', '2026-12-22').length === 0 && declare !== ordinaire &&
+      JSON.stringify((await B.mois()).resultat) === ordinaire;
+  }
+  for (var n = 0; n < DECLARATIONS.length; n++) {
+    var R = await monter('2026-12-30');
+    assert(await retirerDeclaration(R, DECLARATIONS[n][1]), DECLARATIONS[n][0] + ' : la ligne part, le mois retrouve ses chiffres');
+    var an = R.bouton(R.d.getElementById('toast'), 'Annuler');
+    assert(!!an, DECLARATIONS[n][0] + ' : le message confirme et propose « Annuler »');
+    if (an) { an.click(); await pause(250); }
+    var rendue = R.lignes('c1', '2026-12-22')[0] || {};
+    assert(Object.keys(DECLARATIONS[n][1]).every(function (k) { return rendue[k] === DECLARATIONS[n][1][k]; }),
+      DECLARATIONS[n][0] + ' : « Annuler » rend la déclaration entière');
+    await R.toucher(23);
+    egal(R.choix().length, 7, DECLARATIONS[n][0] + ' : une autre journée s’ouvre ensuite, en entier');
+    R.fermer();
+  }
+  await mord('2026-12-30', function (B) { return retirerDeclaration(B, DECLARATIONS[1][1]); },
+    { 'js/ui-enfant.js': [["if (!(vue.journees || {})[d]) { Kit.fermerFeuille(); return; }",
+      "if (Kit.typeDuJour(vue.journees, d) === 'presence') { Kit.fermerFeuille(); return; }"]] },
+    'la déclaration d’horaire qui ne se retire pas');
+
   console.log('\n' + reussis + ' réussi(s), ' + echecs + ' échec(s)');
   if (echecs) { console.log('lot 34 : ÉCHEC'); process.exit(1); }
   console.log('lot 34 : tout est vert');
